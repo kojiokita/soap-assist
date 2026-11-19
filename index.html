@@ -79,6 +79,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #
 .chatbox details .sub{margin:8px 0 2px}
 .prog{margin:0 0 12px}
 .prog-head{display:flex;justify-content:space-between;font-size:.82rem;color:var(--pine);margin-bottom:3px}
+.prog-cancel{padding:0 0 0 10px;font-size:.82rem}
 .prog-track{height:8px;background:var(--pine-soft);border-radius:4px;overflow:hidden}
 .prog-track i{display:block;height:100%;width:0;background:var(--pine);border-radius:4px;transition:width .4s linear}
 .soap-block{margin-bottom:12px}
@@ -201,7 +202,7 @@ dialog .more label:last-child{margin-bottom:4px}
 
       <div data-panel="soap">
         <div class="prog" id="prog" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="処理の進み具合">
-          <div class="prog-head"><span id="progLabel"></span><span id="progEta"></span></div>
+          <div class="prog-head"><span id="progLabel"></span><span><span id="progEta"></span><button class="linkbtn prog-cancel" id="progCancel" type="button">中止</button></span></div>
           <div class="prog-track"><i id="progBar"></i></div>
         </div>
         <div class="btns" style="margin:0 0 12px">
@@ -342,13 +343,14 @@ const CHAT = {
 /* ================= 設定 ================= */
 const DEF = {clinic:'ウトナイの森動物病院', phone:'', stt:'browser', llm:'chat', chat:'claude',
              claudeKey:'', claudeModel:'claude-opus-5-5', geminiKey:'',
-             geminiModel:'gemini-3.5-flash-lite', geminiTextModel:'gemini-3.8-flash', geminiFallback:'gemini-3.1-flash-lite',
+             geminiModel:'gemini-3.5-flash-lite', geminiTextModel:'gemini-3.8-flash', geminiFallback:'gemini-3.6-flash',
              silenceMin:3, reportDrugs:false, paid:false, lastVet:''};
 let cfg = {...DEF, ...store.get('soapAssist.cfg', {})};
 const saveCfg = () => store.set('soapAssist.cfg', cfg);
 // 以前の版で保存された、提供が終わった旧モデル名を新しい既定値に置き換える
 (() => {
-  const old = m => /^gemini-(1\.|2\.)/.test(m || '');
+  // 1系・2系と、提供終了が決まっている 3.1-flash-lite（2027年5月終了予定）
+  const old = m => /^gemini-(1\.|2\.)/.test(m || '') || m === 'gemini-3.1-flash-lite';
   let changed = false;
   ['geminiModel','geminiTextModel','geminiFallback'].forEach(k => { if(old(cfg[k])){ cfg[k] = DEF[k]; changed = true; } });
   if(changed) saveCfg();
@@ -527,7 +529,7 @@ async function readClipboard(){
 // 目安＝固定時間＋量×係数。段階ごとに実際の時間から係数を学習して、次の目安に反映する
 const PROG_DEF = {
   trans:  {base:3000, per:120},   // 録音1秒あたりのミリ秒（Geminiの文字起こし）
-  soap:   {base:5000, per:6},     // 文字起こし1文字あたりのミリ秒
+  soap:   {base:8000, per:8},     // 文字起こし1文字あたりのミリ秒
   report: {base:4000, per:5}      // SOAP1文字あたりのミリ秒
 };
 const CHARS_PER_SEC = 5;          // 録音1秒あたりの文字数のおおよそ（SOAPの目安を先に出すため）
@@ -541,6 +543,7 @@ function progStart(host, label, totalEst){
   const row = (host === 'report' ? $('reportBtn') : $('copyAllBtn')).parentElement;
   row.parentElement.insertBefore($('prog'), row);
   Object.assign(prog, {active:true, t0:Date.now(), est:Math.max(3000, totalEst), stage:''});
+  $('progCancel').disabled = false;
   $('progLabel').textContent = label; $('prog').hidden = false;
   clearInterval(prog.timer); prog.timer = setInterval(progTick, 300); progTick();
   // 録音停止からの自動処理では、バーが見える位置まで自動でスクロールする
@@ -573,8 +576,13 @@ function progTick(){
   $('progBar').style.width = pct.toFixed(1) + '%';
   $('prog').setAttribute('aria-valuenow', Math.round(pct));
   const rest = Math.ceil((est - el_)/1000);
-  $('progEta').textContent = rest > 0 ? `あと約${rest}秒` : 'もう少しかかっています…';
+  $('progEta').textContent = rest > 0 ? `あと約${rest}秒` : `もう少しかかっています（${Math.round(el_/1000)}秒経過）`;
 }
+$('progCancel').onclick = () => {
+  $('progCancel').disabled = true;
+  cancelOperation();
+  setStatus('中止しています…');
+};
 function progEnd(ok){
   if(!prog.active) return;
   if(ok) progLearn(); else prog.stage = '';
@@ -786,7 +794,39 @@ async function apiError(name, res){
   if(res.status === 400 || res.status === 401 || res.status === 403) return new Error(`${name}のAPIキーかモデル名を確認してください（${res.status}）。`);
   return new Error(`${name} ${res.status}: ${body}`);
 }
+/* 通信の打ち切り：応答が返ってこないまま待ち続けないよう、1回の通信に上限時間を設ける。
+   待ち時間バーの「中止」でも打ち切れる */
+let REQ_TIMEOUT_MS = 120000;
+let opCancelled = false;
+const activeCtrls = new Set();
+function cancelOperation(){
+  opCancelled = true;
+  activeCtrls.forEach(c => { try{ c.abort('cancel'); }catch(e){} });
+}
+// 中止は失敗ではないので、赤字にせず落ち着いた表示にする
+function failStatus(what, prefix, err){
+  if(err.message === '中止しました。') setStatus(`${what}を中止しました。`);
+  else setStatus(prefix + err.message, true);
+}
+function checkCancelled(){ if(opCancelled) throw new Error('中止しました。'); }
+async function fetchWithTimeout(url, opts, ms = REQ_TIMEOUT_MS){
+  checkCancelled();
+  const ctrl = new AbortController(); activeCtrls.add(ctrl);
+  const timer = setTimeout(() => ctrl.abort('timeout'), ms);
+  try{
+    return await fetch(url, {...opts, signal: ctrl.signal});
+  }catch(e){
+    if(ctrl.signal.aborted && ctrl.signal.reason === 'cancel') throw new Error('中止しました。');
+    if(ctrl.signal.aborted) throw new Error(`${Math.round(ms/1000)}秒たっても応答がなかったため中断しました。電波の状態を確認して、もう一度お試しください。`);
+    throw new Error('通信できませんでした。インターネットにつながっているか確認してください。');
+  }finally{ clearTimeout(timer); activeCtrls.delete(ctrl); }
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function sleepCancellable(ms){
+  const end = Date.now() + ms;
+  while(Date.now() < end){ checkCancelled(); await sleep(Math.min(250, end - Date.now())); }
+  checkCancelled();
+}
 // 混雑（503/500）は2回まで待って再試行し、それでもだめなら予備のモデルで1回試す。
 // モデルの提供終了（404）のときは、待たずに予備のモデルへ切り替える。
 async function geminiRequest(body, model){
@@ -794,12 +834,22 @@ async function geminiRequest(body, model){
   const fb = cfg.geminiFallback && cfg.geminiFallback !== model ? cfg.geminiFallback : '';
   const plan = [[model,0],[model,3000],[model,8000]];
   let res = null, usedFallback = false;
+  const send = (m, b) => fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
+    method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':cfg.geminiKey}, body: JSON.stringify(b)
+  });
   for(let i=0; i<plan.length; i++){
     const [m, wait] = plan[i];
-    if(wait){ setStatus(`Geminiが混み合っています。${wait/1000}秒後に再試行します（${i}/2）…`); await sleep(wait); }
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
-      method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':cfg.geminiKey}, body: JSON.stringify(body)
-    });
+    if(wait){ setStatus(`Geminiが混み合っています。${wait/1000}秒後に再試行します（${i}/2）…`); await sleepCancellable(wait); }
+    res = await send(m, body);
+    // 考える量の指定に対応していないモデルなら、指定を外してもう一度だけ送る
+    if(res.status === 400 && body.generationConfig?.thinkingConfig){
+      const txt = await res.clone().text();
+      if(/thinking/i.test(txt)){
+        const {thinkingConfig, ...rest} = body.generationConfig;
+        body = {...body, generationConfig: rest};
+        res = await send(m, body);
+      }
+    }
     if(res.ok) break;
     const retryable = res.status === 503 || res.status === 500;
     const gone = res.status === 404;
@@ -819,7 +869,7 @@ async function geminiRequest(body, model){
 }
 async function callClaude(system, user, maxTokens=4000){
   if(!cfg.claudeKey) throw new Error('設定でClaude APIキーを入力してください。');
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
     method:'POST',
     headers:{'content-type':'application/json','x-api-key':cfg.claudeKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
     body: JSON.stringify({model:cfg.claudeModel, max_tokens:maxTokens, system, messages:[{role:'user', content:user}]})
@@ -831,7 +881,8 @@ async function callClaude(system, user, maxTokens=4000){
 function callLLM(system, user, {json=false, maxTokens=4000}={}){
   if(cfg.llm === 'gemini') return geminiRequest({
     systemInstruction:{parts:[{text:system}]}, contents:[{role:'user', parts:[{text:user}]}],
-    generationConfig:{temperature:0.2, ...(json ? {responseMimeType:'application/json'} : {})}
+    // Gemini 3系は既定で「深く考える」設定のため返答が遅い。SOAP整理には軽めで十分なので low にする
+    generationConfig:{temperature:0.2, thinkingConfig:{thinkingLevel:'low'}, ...(json ? {responseMimeType:'application/json'} : {})}
   }, cfg.geminiTextModel);
   return callClaude(system, user, maxTokens);
 }
@@ -852,7 +903,7 @@ function transcribePart(b64, idx, total, prevTail){
 let busy = false;
 async function transcribeAudio(blobs, audioSec){
   if(busy){ setStatus('処理中です。終わってからもう一度お試しください。', true); return; }
-  busy = true; $('reTransBtn').disabled = true;
+  busy = true; $('reTransBtn').disabled = true; opCancelled = false;
   // 録音停止〜SOAP完成までの目安。チャット方式ではSOAPはチャット側で作るので、文字起こし分だけ
   const auto = cfg.llm !== 'chat';
   const total = progEstimate('trans', audioSec)
@@ -872,7 +923,7 @@ async function transcribeAudio(blobs, audioSec){
       }
       appendTranscript(text);
     }
-  }catch(err){ progEnd(false); setStatus('文字起こしに失敗しました：'+err.message, true); return; }
+  }catch(err){ progEnd(false); failStatus('文字起こし', '文字起こしに失敗しました：', err); return; }
   finally{ busy = false; $('reTransBtn').disabled = segments.length===0; renderRecInfo(); }
   if(!auto) progEnd(true);
   afterTranscript();
@@ -1002,7 +1053,7 @@ function confirmRegen(){
 async function makeSoap({auto = false} = {}){
   if(!cur.transcript.trim()){ progEnd(false); setStatus('文字起こしが空です。録音するか、文字起こし欄に入力してください。', true); return; }
   if(busy) return;
-  busy = true; setStatus('SOAPに変換しています…'); $('soapBtn').disabled = $('soapBtn2').disabled = true;
+  busy = true; opCancelled = false; setStatus('SOAPに変換しています…'); $('soapBtn').disabled = $('soapBtn2').disabled = true;
   showTab('soap');
   if(auto){
     if(!prog.active) progStart('soap', 'SOAPを作成中', progEstimate('soap', cur.transcript.length));
@@ -1012,7 +1063,7 @@ async function makeSoap({auto = false} = {}){
     const text = await callLLM(SOAP_BODY + SOAP_RULES[cur.mode] + OUT_API, soapUser(), {json:true});
     progEnd(true);
     applySoap(parseSoap(text));
-  }catch(err){ progEnd(false); setStatus('SOAP変換に失敗しました：'+err.message, true); }
+  }catch(err){ progEnd(false); failStatus('SOAPの作成', 'SOAP変換に失敗しました：', err); }
   finally{ busy = false; $('soapBtn').disabled = $('soapBtn2').disabled = false; }
 }
 $('soapBtn').onclick = () => { if(confirmRegen()) makeSoap(); };
@@ -1101,7 +1152,7 @@ $('chatSoapImport').onclick = () => {
 $('reportBtn').onclick = async () => {
   if(!hasSoap()){ setStatus('先にSOAPを作成してください。', true); return; }
   if(cur.report.trim() && !confirm('作成済みのレポートを作り直します。手で直した内容は上書きされます。よろしいですか？')) return;
-  setStatus('オーナー向けレポートを作成しています…'); $('reportBtn').disabled = true;
+  setStatus('オーナー向けレポートを作成しています…'); $('reportBtn').disabled = true; opCancelled = false;
   progStart('report', 'レポートを作成中', progEstimate('report', reportUser().length));
   progStage('report', 'レポートを作成中', reportUser().length);
   try{
@@ -1109,7 +1160,7 @@ $('reportBtn').onclick = async () => {
     progEnd(true);
     $('report').value = cur.report; saveCase();
     setStatus('レポートができました。内容を確認してから印刷してください。');
-  }catch(err){ progEnd(false); setStatus('レポート作成に失敗しました：'+err.message, true); }
+  }catch(err){ progEnd(false); failStatus('レポートの作成', 'レポート作成に失敗しました：', err); }
   finally{ $('reportBtn').disabled = false; }
 };
 function startChatReport(){
