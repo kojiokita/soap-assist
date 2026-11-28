@@ -4,131 +4,163 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>診察SOAPアシスト</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
 <style>
+/* ===== デザイン：白地・1色アクセント・余白多め ===== */
 :root{
-  --paper:#F6F8F7; --card:#FFFFFF; --ink:#1E2A28; --muted:#66756F;
-  --pine:#2F5D50; --pine-soft:#E3ECE8; --rec:#C8372D; --line:#D3DCD8;
-  --warn:#8A5A00; --warn-bg:#FFF4DC; --done:#2E6B3A; --done-bg:#E2F1E5; --edit:#5B4A9E; --edit-bg:#ECE8F7;
-  --font:"BIZ UDPGothic","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;
+  --paper:#F5F6F5; --card:#FFFFFF; --ink:#151B1A; --muted:#6E7876; --line:#E3E7E5;
+  --pine:#1F4A40; --pine-soft:#EDF2F0; --rec:#D23B2F; --rec-soft:#FBE6E3;
+  --warn:#7A5200; --warn-bg:#FFF5E0; --done:#1F6B3A; --done-bg:#E5F3E9; --edit:#4D3F92; --edit-bg:#EEEBF8;
+  --radius:14px; --shadow:0 1px 2px rgba(21,27,26,.04),0 4px 16px rgba(21,27,26,.05);
+  --font:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.6}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
-.app{max-width:760px;margin:0 auto;padding:12px 16px 150px}
-header{display:flex;align-items:center;gap:8px;padding:6px 0 12px;flex-wrap:wrap}
-h1{font-size:1.15rem;margin:0 auto 0 0}
-.nav{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.nav button{border:none;background:#fff;font:inherit;padding:7px 14px;color:var(--ink)}
-.nav button[aria-selected="true"]{background:var(--pine);color:#fff}
-.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;color:var(--ink)}
-.banner{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:.86rem;margin-bottom:14px}
+button{cursor:pointer}
+.app{max-width:720px;margin:0 auto;padding:8px 16px 160px}
+
+/* ヘッダー */
+header{display:flex;align-items:center;gap:10px;padding:14px 0 18px;flex-wrap:wrap}
+h1{font-size:1.05rem;font-weight:700;letter-spacing:.04em;margin:0 auto 0 0}
+.nav{display:flex;background:#E9ECEA;border-radius:999px;padding:3px}
+.nav button{border:none;background:none;font:600 .88rem var(--font);padding:6px 16px;border-radius:999px;color:var(--muted)}
+.nav button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.ghost{background:none;border:none;padding:7px 4px;font:600 .88rem var(--font);color:var(--muted)}
+.banner{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:.82rem;line-height:1.55;margin-bottom:16px}
 .banner div+div{margin-top:4px}
-section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
-h2{font-size:1rem;margin:0 0 12px;display:flex;align-items:center;gap:8px}
-h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--pine);color:#fff;font-size:.85rem}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-label{display:block;font-size:.85rem;color:var(--muted)}
-input,select,textarea{width:100%;font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff;margin-top:3px}
-textarea{resize:vertical;min-height:72px}
-input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #9CC3B6;outline-offset:1px}
-.seg{display:inline-flex;border:1px solid var(--pine);border-radius:8px;overflow:hidden;margin-bottom:6px}
-.seg button{border:none;background:#fff;color:var(--pine);font:700 .95rem var(--font);padding:8px 16px}
-.seg button+button{border-left:1px solid var(--pine)}
+
+/* カード */
+section{background:var(--card);border-radius:var(--radius);padding:20px;margin-bottom:14px;box-shadow:var(--shadow)}
+h2{font-size:.95rem;font-weight:700;margin:0 0 14px;display:flex;align-items:center;gap:10px;letter-spacing:.02em}
+h2 .n{font-size:.72rem;font-weight:700;color:var(--muted);letter-spacing:.08em;font-variant-numeric:tabular-nums}
+h2 .n::before{content:"0"}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-size:.8rem;font-weight:600;color:var(--muted)}
+input,select,textarea{width:100%;font:400 1rem var(--font);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#FAFBFA;margin-top:4px;transition:border-color .15s,background .15s}
+input:focus,select:focus,textarea:focus{background:#fff;border-color:var(--pine);outline:none;box-shadow:0 0 0 3px var(--pine-soft)}
+button:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+textarea{resize:vertical;min-height:72px;line-height:1.6}
+
+/* 録音種別の切り替え */
+.seg{display:inline-flex;background:#EEF0EF;border-radius:999px;padding:3px;margin-bottom:8px}
+.seg button{border:none;background:none;color:var(--muted);font:600 .9rem var(--font);padding:7px 18px;border-radius:999px}
 .seg button[aria-pressed="true"]{background:var(--pine);color:#fff}
-.more{margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
-.more summary{cursor:pointer;font-size:.9rem;color:var(--ink)}
-.more summary .sub{margin-left:8px}
-.more[open] summary{margin-bottom:10px}
-.mode-help{font-size:.82rem;color:var(--muted);margin:0 0 12px}
-.rec-row{display:flex;align-items:center;gap:20px}
-#recBtn{width:112px;height:112px;border-radius:50%;border:none;background:var(--pine);color:#fff;font:700 .95rem var(--font);flex-shrink:0;box-shadow:0 0 0 8px var(--pine-soft);line-height:1.3}
-#recBtn.on{background:var(--rec);box-shadow:0 0 0 8px #F6D9D6;animation:pulse 1.6s ease-in-out infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 14px #F6D9D6}}
+.more{margin-top:12px;border-top:1px solid var(--line);padding:10px 0 0}
+.more summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--ink);list-style:none}
+.more summary::-webkit-details-marker{display:none}
+.more summary::before{content:"＋";display:inline-block;width:1.4em;color:var(--muted)}
+.more[open] summary::before{content:"－"}
+.more summary .sub{margin-left:8px;font-weight:400}
+.more[open] summary{margin-bottom:12px}
+.mode-help{font-size:.8rem;color:var(--muted);margin:0 0 14px}
+
+/* 録音 */
+.rec-row{display:flex;align-items:center;gap:24px}
+#recBtn{width:104px;height:104px;border-radius:50%;border:none;background:var(--ink);color:#fff;font:700 .9rem var(--font);flex-shrink:0;line-height:1.3;box-shadow:0 0 0 6px #EEF0EF;transition:background .2s}
+#recBtn.on{background:var(--rec);box-shadow:0 0 0 6px var(--rec-soft);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 12px var(--rec-soft)}}
 @media (prefers-reduced-motion:reduce){#recBtn.on{animation:none}}
-#timer{font-size:2.4rem;font-variant-numeric:tabular-nums;font-weight:700;line-height:1}
-.level{height:6px;background:var(--pine-soft);border-radius:3px;margin:8px 0 4px;overflow:hidden;width:160px}
+#timer{font-size:2.6rem;font-variant-numeric:tabular-nums;font-weight:300;letter-spacing:.02em;line-height:1}
+.level{height:4px;background:#EEF0EF;border-radius:2px;margin:10px 0 6px;overflow:hidden;width:160px}
 .level i{display:block;height:100%;width:0;background:var(--pine);transition:width .1s}
-.live{margin-top:12px;background:var(--pine-soft);border-radius:8px;padding:8px 10px;font-size:.9rem;max-height:7.5em;overflow:auto;white-space:pre-wrap}
+.live{margin-top:14px;background:#F7F8F7;border-radius:10px;padding:10px 12px;font-size:.9rem;max-height:7.5em;overflow:auto;white-space:pre-wrap}
 .live .interim{color:var(--muted)}
-.sub{font-size:.85rem;color:var(--muted)}
-.tip{font-size:.82rem;color:var(--muted);background:var(--pine-soft);border-radius:8px;padding:8px 10px;margin-top:12px}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.btn{font:700 .92rem var(--font);border-radius:8px;padding:9px 13px;border:1px solid var(--pine);background:#fff;color:var(--pine)}
-.btn.primary{background:var(--pine);color:#fff}
-.btn.small{padding:4px 10px;font-size:.8rem;font-weight:400}
-.btn:disabled{opacity:.45}
-#status{min-height:1.4em;font-size:.9rem;color:var(--pine);margin-top:10px}
+.sub{font-size:.8rem;color:var(--muted)}
+.tip{font-size:.8rem;color:var(--muted);border-left:2px solid var(--line);padding:2px 0 2px 10px;margin-top:14px}
+
+/* ボタン */
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{font:600 .9rem var(--font);border-radius:10px;padding:10px 16px;border:1px solid var(--line);background:#fff;color:var(--ink);transition:background .15s,border-color .15s}
+.btn:hover{border-color:#C9D0CD}
+.btn.primary{background:var(--pine);border-color:var(--pine);color:#fff}
+.btn.small{padding:4px 10px;font-size:.76rem;font-weight:500;border-radius:8px}
+.btn:disabled{opacity:.4;cursor:default}
+#status{min-height:1.4em;font-size:.86rem;color:var(--pine);margin-top:12px}
 #status.err{color:var(--rec)}
-.res-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 -16px 14px;padding:0 16px;overflow-x:auto}
-.tabs button{border:none;background:none;font:inherit;padding:8px 12px;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
-.tabs button[aria-selected="true"]{color:var(--ink);font-weight:700;border-bottom-color:var(--pine)}
-.badge{font-size:.78rem;border-radius:999px;padding:2px 10px;background:var(--warn-bg);color:var(--warn);white-space:nowrap}
+
+/* 結果 */
+.res-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);margin:0 0 16px;overflow-x:auto}
+.tabs button{border:none;background:none;font:600 .9rem var(--font);padding:8px 0 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.badge{font-size:.72rem;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--warn-bg);color:var(--warn);white-space:nowrap}
 .badge.done{background:var(--done-bg);color:var(--done)}
-.badge.mode{background:var(--pine-soft);color:var(--pine)}
+.badge.mode{background:#EEF0EF;color:var(--ink)}
 .badge.edit{background:var(--edit-bg);color:var(--edit)}
-.chatbox{border:1px dashed var(--pine);border-radius:10px;padding:12px;margin-bottom:14px;background:#FAFCFB}
+.chatbox{border-radius:12px;padding:14px;margin-bottom:16px;background:#F7F8F7}
 .chat-one{width:100%;padding:13px}
 .chat-hint{margin:8px 0 0}
-.linkbtn{background:none;border:none;color:var(--pine);text-decoration:underline;font:inherit;font-size:.85rem;padding:6px 0 0}
-.chatbox details{margin-top:8px;font-size:.85rem}
+.linkbtn{background:none;border:none;color:var(--pine);text-decoration:underline;text-underline-offset:3px;font:inherit;font-size:.82rem;padding:6px 0 0}
+.chatbox details{margin-top:8px;font-size:.84rem}
 .chatbox details summary{color:var(--muted);cursor:pointer}
 .chatbox details textarea{font-size:.8rem}
 .chatbox details .sub{margin:8px 0 2px}
-.prog{margin:0 0 12px}
-.failbox{border:1px solid #E7B9B4;background:#FDF1F0;border-radius:10px;padding:10px 12px;margin:0 0 12px}
-.failbox p{margin:0 0 8px;font-size:.88rem;color:var(--rec)}
+.prog{margin:0 0 14px}
+.failbox{background:var(--rec-soft);border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.failbox p{margin:0 0 8px;font-size:.86rem;color:var(--rec)}
 .failbox .btn{width:100%}
-.prog-head{display:flex;justify-content:space-between;font-size:.82rem;color:var(--pine);margin-bottom:3px}
-.prog-cancel{padding:0 0 0 10px;font-size:.82rem}
-.prog-track{height:8px;background:var(--pine-soft);border-radius:4px;overflow:hidden}
-.prog-track i{display:block;height:100%;width:0;background:var(--pine);border-radius:4px;transition:width .4s linear}
-.soap-block{margin-bottom:12px}
-.soap-block .lh{display:flex;align-items:center;gap:6px;margin-bottom:2px}
-.soap-block .lh span.t{font-weight:700;font-size:.95rem;color:var(--ink);margin-right:auto}
-#bottomBar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0));background:rgba(246,248,247,.96);border-top:1px solid var(--line)}
-#bottomBar .inner{max-width:760px;margin:0 auto;display:flex;gap:8px}
-#bottomBar .btn{flex:1;padding:12px}
-#bottomBar .bar-top{max-width:760px;margin:0 auto 8px}
+.prog-head{display:flex;justify-content:space-between;font-size:.8rem;color:var(--pine);margin-bottom:4px}
+.prog-cancel{padding:0 0 0 10px;font-size:.8rem}
+.prog-track{height:4px;background:#EEF0EF;border-radius:2px;overflow:hidden}
+.prog-track i{display:block;height:100%;width:0;background:var(--pine);border-radius:2px;transition:width .4s linear}
+.soap-block{margin-bottom:16px}
+.soap-block .lh{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.soap-block .lh span.t{font-weight:700;font-size:.88rem;color:var(--ink);margin-right:auto}
+
+/* 画面下のバー */
+#bottomBar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0));background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+#bottomBar .inner{max-width:720px;margin:0 auto;display:flex;gap:8px}
+#bottomBar .btn{flex:1;padding:13px}
+#bottomBar .bar-top{max-width:720px;margin:0 auto 8px}
 #bottomBar .bar-top .btn{width:100%}
-.hist-item{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
-.hist-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
-.hist-name{font-weight:700;margin:2px 0}
-.hist-snip{font-size:.85rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hist-tags{margin-top:3px}
-.tag{display:inline-block;font-size:.76rem;border-radius:6px;padding:1px 8px;margin:2px 4px 0 0;background:var(--pine-soft);color:var(--pine)}
+/* 印刷ボタンのすぐ上に出すお知らせ */
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0));max-width:min(92vw,520px);background:var(--ink);color:#fff;font-size:.86rem;line-height:1.5;padding:10px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18);z-index:10;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+
+/* 履歴 */
+.hist-item{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.hist-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.hist-name{font-weight:700;margin:3px 0}
+.hist-snip{font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-tags{margin-top:4px}
+.tag{display:inline-block;font-size:.72rem;border-radius:6px;padding:1px 8px;margin:2px 4px 0 0;background:#EEF0EF;color:var(--ink)}
 .tag.rx{background:var(--edit-bg);color:var(--edit)}
-.hist-group{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:.95rem;margin:16px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.hist-group{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:.9rem;margin:18px 0 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .hist-group .sub{font-weight:400}
-.tagfields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.tagfields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
 @media (max-width:480px){.tagfields{grid-template-columns:1fr}}
 .hist-row{display:flex;gap:6px;align-items:flex-start}
 .hist-row .hist-item{flex:1;min-width:0}
-.empty{color:var(--muted);text-align:center;padding:24px 0}
-dialog{border:none;border-radius:12px;max-width:520px;width:92%;padding:18px;max-height:90vh}
-dialog::backdrop{background:rgba(30,42,40,.45)}
-dialog label{margin-bottom:10px}
+.empty{color:var(--muted);text-align:center;padding:28px 0}
+
+/* 設定 */
+dialog{border:none;border-radius:18px;max-width:520px;width:92%;padding:22px;max-height:90vh;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+dialog::backdrop{background:rgba(21,27,26,.4)}
+dialog h2{font-size:1.05rem}
+dialog label{margin-bottom:12px}
 dialog .more label:last-child{margin-bottom:4px}
-.check{display:flex;gap:8px;align-items:center;color:var(--ink)}
+.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-weight:500}
 .check input{width:auto;margin:0}
+@media (max-width:420px){#recBtn{width:92px;height:92px}#timer{font-size:2.2rem}.seg button{padding:7px 13px}section{padding:16px}}
+
+/* ===== 印刷 ===== */
 #printSheet{display:none}
-@media (max-width:420px){#recBtn{width:96px;height:96px}#timer{font-size:2rem}.seg button{padding:8px 12px}}
 @media print{
-  @page{size:A4;margin:14mm}
-  .app,#bottomBar,dialog{display:none!important}
-  body{background:#fff}
-  #printSheet{display:block;font-size:10.5pt;line-height:1.6;color:#000}
-  #printSheet h1{font-size:15pt;margin:0 0 1mm}
-  .ps-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5pt solid #000;padding-bottom:2mm;margin-bottom:4mm}
-  .ps-info{display:grid;grid-template-columns:repeat(3,1fr);gap:1mm 6mm;margin-bottom:5mm}
-  .ps-sec{margin-bottom:4mm;break-inside:avoid}
-  .ps-sec h3{font-size:11pt;margin:0 0 1mm;border-left:3pt solid #000;padding-left:2mm}
-  .ps-sec div{white-space:pre-wrap;padding-left:5mm}
-  .ps-body{white-space:pre-wrap;font-size:11pt;line-height:1.85}
-  .ps-foot{margin-top:8mm;border-top:.5pt solid #000;padding-top:2mm;display:flex;justify-content:space-between;gap:6mm;font-size:9pt}
-  .ps-note{font-size:9pt;margin-top:2mm}
+  @page{size:A4;margin:12mm 14mm}
+  html,body{background:#fff}
+  .app,#bottomBar,#toast,dialog{display:none!important}
+  #printSheet{display:block;font-family:var(--font);font-size:10pt;line-height:1.55;color:#000}
+  #printSheet h1{font-size:14pt;font-weight:700;margin:0;letter-spacing:.04em}
+  .ps-head{display:flex;justify-content:space-between;align-items:flex-end;gap:6mm;border-bottom:1.2pt solid #000;padding-bottom:2mm;margin-bottom:3mm}
+  .ps-head .ps-sub{font-size:9pt;margin-top:.5mm}
+  .ps-head .ps-date{font-size:9.5pt;white-space:nowrap}
+  .ps-info{display:grid;grid-template-columns:repeat(3,1fr);gap:.8mm 6mm;font-size:9.5pt;padding:2mm 0 3mm;margin-bottom:3mm;border-bottom:.4pt solid #888}
+  .ps-sec{margin-bottom:3mm}
+  .ps-sec h3{font-size:10.5pt;font-weight:700;margin:0 0 .8mm;break-after:avoid;page-break-after:avoid}
+  .ps-sec div{white-space:pre-wrap;padding-left:4mm;orphans:3;widows:3}
+  .ps-body{white-space:pre-wrap;font-size:10.5pt;line-height:1.6;orphans:3;widows:3}
+  .ps-foot{margin-top:6mm;border-top:.4pt solid #000;padding-top:2mm;display:flex;justify-content:space-between;gap:6mm;font-size:8.5pt;break-inside:avoid;page-break-inside:avoid}
+  .ps-note{font-size:8.5pt;margin-top:1.5mm;break-before:avoid}
 }
 </style>
 </head>
@@ -330,6 +362,7 @@ dialog .more label:last-child{margin-bottom:4px}
   <div class="btns"><button class="btn primary" id="cfgSave">保存</button><button class="btn" id="cfgClose">閉じる</button></div>
 </dialog>
 
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="printSheet"></div>
 
 <script>
@@ -1243,22 +1276,29 @@ window.addEventListener('focus', tryAutoImport);
 
 /* ================= 印刷 ================= */
 const caseDate = () => new Date(cur.created).toLocaleDateString('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short'});
-$('printBtn').onclick = () => {
+// 印刷ボタンのすぐ上にお知らせを出す（画面上部の案内は、下のボタンからは見えないため）
+let toastTimer = null;
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+}
+// 印刷用の中身を、いま開いているカルテから作り直す。
+// kind：'report' か 'soap'。メニューから印刷されたときはレポートが空ならSOAPを刷る
+function buildPrintSheet(kind){
   const ps = $('printSheet'); ps.innerHTML = '';
   const p = cur.patient;
-  if(activeTab === 'report'){
-    if(!cur.report.trim()){ setStatus('先にレポートを作成してください。', true); return; }
-    const head = el('div','ps-head');
-    const left = el('div'); left.append(el('h1',null,`${p.name?p.name+'ちゃん　':''}本日の診察のご報告`), el('div',null, p.owner ? `${p.owner} 様` : ''));
-    head.append(left, el('div',null,caseDate()));
+  const head = el('div','ps-head');
+  if(kind === 'report'){
+    const left = el('div'); left.append(el('h1',null,`${p.name?p.name+'ちゃん　':''}本日の診察のご報告`));
+    if(p.owner) left.append(el('div','ps-sub',`${p.owner} 様`));
+    head.append(left, el('div','ps-date',caseDate()));
     ps.append(head, el('div','ps-body',cur.report));
     const foot = el('div','ps-foot');
     foot.append(el('div',null,`${cfg.clinic}${cfg.phone?`　TEL ${cfg.phone}`:''}`), el('div',null, p.vet ? `担当獣医師：${p.vet}` : ''));
     ps.append(foot, el('div','ps-note','※本資料は本日の診察内容の要約であり、正式な診断書ではありません。'));
   }else{
-    const head = el('div','ps-head');
-    const left = el('div'); left.append(el('h1',null,'診療記録（SOAP）'), el('div',null,cfg.clinic));
-    head.append(left, el('div',null,caseDate()));
+    const left = el('div'); left.append(el('h1',null,'診療記録（SOAP）'), el('div','ps-sub',cfg.clinic));
+    head.append(left, el('div','ps-date',caseDate()));
     const info = el('div','ps-info');
     [...P_LABELS.map(([k,l]) => [l, p[k]]), ['記録種別', cur.mode]]
       .filter(([,v]) => v).forEach(([k,v]) => info.append(el('div',null,`${k}：${v}`)));
@@ -1270,8 +1310,21 @@ $('printBtn').onclick = () => {
     foot.append(el('div',null,`AIが作成した下書きを獣医師が確認・修正したものです（${cur.status}）`), el('div',null,'確認者：＿＿＿＿＿＿＿＿'));
     ps.append(foot);
   }
-  window.print();
+}
+const clearPrintSheet = () => { $('printSheet').innerHTML = ''; };
+const printKind = () => activeTab === 'report' && cur.report.trim() ? 'report' : 'soap';
+$('printBtn').onclick = () => {
+  if(activeTab === 'report' && !cur.report.trim()){
+    const msg = '先にレポートを作成してください。';
+    toast(msg); setStatus(msg, true); return;
+  }
+  buildPrintSheet(printKind());
+  // 中身が画面に反映されてから印刷画面を開く（機種によって白紙になるのを防ぐ）
+  requestAnimationFrame(() => setTimeout(() => window.print(), 60));
 };
+// ブラウザのメニューや共有から印刷したときも、いま開いているカルテで作り直す
+// （前の患者の内容や白紙が出ないように）。レポートが空ならSOAPを刷る
+window.addEventListener('beforeprint', () => buildPrintSheet(printKind()));
 
 /* ================= 次の患者・履歴 ================= */
 const blocked = () => {
@@ -1279,7 +1332,7 @@ const blocked = () => {
   if(busy){ setStatus('処理中です。終わってから切り替えてください。', true); return true; }
   return false;
 };
-function resetInputs(){ hideSoapFail(); $('chatSoapIn').value=''; $('chatSoapShow').open=false; $('chatReportShow').open=false; $('timer').textContent='00:00'; }
+function resetInputs(){ clearPrintSheet(); hideSoapFail(); $('chatSoapIn').value=''; $('chatSoapShow').open=false; $('chatReportShow').open=false; $('timer').textContent='00:00'; }
 $('newBtn').onclick = () => {
   if(blocked()) return;
   saveCase(); cur = newCase(); segments = []; resetInputs(); store.set('soapAssist.current', '');
