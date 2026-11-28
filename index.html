@@ -500,7 +500,7 @@ function renderRecInfo(){
   if(recording) return;
   const n = segments.length;
   $('recBtn').textContent = (n || cur.transcript) ? '録音を追加' : '録音開始';
-  const next = cfg.llm === 'chat' ? '停止したら、SOAPタブのボタンからチャットに依頼します。' : '停止すると、SOAP作成まで自動で進みます。';
+  const next = cfg.llm === 'chat' ? '停止したら、SOAPタブのボタンからチャットに依頼します。' : '停止すると、SOAP作成まで自動で進みます。処理中でもすぐ次の録音を足せます。';
   $('recInfo').textContent = cur.durationSec
     ? `録音合計 ${fmt(cur.durationSec)}。検査結果の説明や口述は「録音を追加」で同じカルテに足せます。`
     : next;
@@ -587,7 +587,7 @@ function progStart(host, label, totalEst){
   $('progLabel').textContent = label; $('prog').hidden = false;
   clearInterval(prog.timer); prog.timer = setInterval(progTick, 300); progTick();
   // 録音停止からの自動処理では、バーが見える位置まで自動でスクロールする
-  if(host === 'soap') requestAnimationFrame(() => $('prog').scrollIntoView({behavior:'smooth', block:'center'}));
+  if(host === 'soap' && !recording) requestAnimationFrame(() => $('prog').scrollIntoView({behavior:'smooth', block:'center'}));
 }
 // 段階の切り替え（文字起こし → SOAP作成）。前の段階の実時間を学習し、残りの目安を見直す
 function progStage(kind, label, size){
@@ -649,7 +649,6 @@ let srec=null, srFinal='', srFatal=false, srDone=false;
 $('recBtn').onclick = () => recording ? stopRec() : startRec();
 
 async function startRec(){
-  if(busy){ setStatus('処理中です。終わってから録音してください。', true); return; }
   autoStopped = false;
   const ok = cfg.stt === 'browser' ? startBrowserRec() : await startMediaRec();
   if(!ok) return;
@@ -743,23 +742,24 @@ function stopRec(){
   $('recBtn').classList.remove('on'); $('recBtn').setAttribute('aria-pressed','false');
   try{ wakeLock?.release(); }catch(e){} wakeLock=null;
   if(recKind === 'browser'){
+    awaitingAudio = true;
     try{ srec.stop(); }catch(e){}
     setTimeout(finishBrowserRec, 2500);   // onend が来ない機種への保険
-  }else if(rec && rec.state === 'recording') rec.stop();
+  }else if(rec && rec.state === 'recording'){ awaitingAudio = true; rec.stop(); }
 }
 
 function finishBrowserRec(){
   if(srDone || recording) return;
-  srDone = true; $('live').hidden = true;
+  srDone = true; awaitingAudio = false; $('live').hidden = true;
   cur.durationSec += (stopAt - t0)/1000;
   const text = srFinal.trim();
   if(!text){
     if(!srFatal) setStatus('音声を文字にできませんでした。マイクに近づいて、もう一度録音してください。', true);
-    renderRecInfo(); return;
+    renderRecInfo(); pump(); return;      // 前の録音のSOAP作成が待っていれば進める
   }
   appendTranscript(text, '（ブラウザ音声認識・話者の区別なし）');
+  soapWanted = true; pump();
   if(autoStopped) setStatus(`無音が${cfg.silenceMin}分続いたため録音を停止しました。`);
-  afterTranscript();
 }
 
 function appendTranscript(text, note=''){
@@ -772,10 +772,11 @@ function afterTranscript(){
   if(cfg.llm === 'chat'){
     showTab('soap'); prepareChatPrompt('soap');
     setStatus(`文字起こしができました。画面下の「${CHAT[cfg.chat].name}でSOAPを作成」を押してください。`);
-  }else makeSoap({auto:true});
+  }else return makeSoap({auto:true});
 }
 
 function addAudio(blob, sec){
+  awaitingAudio = false;
   segments.push(blob); cur.durationSec += sec || 0;
   renderRecInfo(); $('reTransBtn').disabled = $('dlBtn').disabled = false; applyEngineUI();
   if(autoStopped) setStatus(`無音が${cfg.silenceMin}分続いたため録音を停止しました。続けて文字起こしします。`);
@@ -789,7 +790,7 @@ $('fileIn').onchange = async e => {
 };
 $('reTransBtn').onclick = () => {
   if(!confirm('文字起こしを最初からやり直します。手で直した文字起こしは消えます。よろしいですか？')) return;
-  cur.transcript=''; $('transcript').value=''; transcribeAudio(segments, cur.durationSec);
+  cur.transcript=''; $('transcript').value=''; transcribeAudio(segments.slice(), cur.durationSec);
 };
 $('dlBtn').onclick = () => {
   segments.forEach((b, i) => {
@@ -951,33 +952,65 @@ function transcribePart(b64, idx, total, prevTail){
   return geminiRequest({contents:[{parts:[{text:prompt},{inline_data:{mime_type:'audio/wav', data:b64}}]}], generationConfig:{temperature:0}}, cfg.geminiModel, {attemptMs:120000, budgetMs:240000});
 }
 
-let busy = false;
-async function transcribeAudio(blobs, audioSec){
-  if(busy){ setStatus('処理中です。終わってからもう一度お試しください。', true); return; }
-  busy = true; $('reTransBtn').disabled = true; opCancelled = false;
-  // 録音停止〜SOAP完成までの目安。チャット方式ではSOAPはチャット側で作るので、文字起こし分だけ
+/* 録音〜SOAPの流れ：
+   録音を止めるたびに文字起こしを「順番待ちの列」に入れ、録った順に1件ずつ処理する。
+   処理中でもすぐ次の録音を始められる。SOAPは、録音中でなく文字起こし待ちもなくなった時点で1回だけ作る */
+let busy = false, soapRun = null;          // SOAP作成中
+const jobs = [];                           // 文字起こし待ちの録音
+let pumping = false, soapWanted = false, awaitingAudio = false;
+const capturing = () => recording || awaitingAudio;   // 録音中、または停止直後で録音データ待ち
+const isBusy = () => pumping || busy;
+function transcribeAudio(blobs, audioSec){
+  jobs.push({blobs, audioSec});
+  if(pumping && !recording) setStatus('前の録音の文字起こしが終わったら、続けて処理します。');
+  pump();
+}
+async function pump(){
+  if(pumping) return;
+  pumping = true; $('reTransBtn').disabled = true;
+  try{
+    for(;;){
+      if(jobs.length){
+        if(!(await transcribeJob(jobs.shift()))){ jobs.length = 0; soapWanted = false; break; }
+        soapWanted = true; continue;
+      }
+      if(soapWanted && !capturing()){
+        soapWanted = false;
+        if(busy) await soapRun;            // 手で始めたSOAP作成が終わるのを待つ
+        await afterTranscript();
+        continue;                          // SOAP作成中に録音が足されていれば、もう一度回る
+      }
+      break;
+    }
+  }finally{ pumping = false; $('reTransBtn').disabled = segments.length===0; renderRecInfo(); }
+}
+async function transcribeJob({blobs, audioSec}){
+  opCancelled = false;
   const auto = cfg.llm !== 'chat';
+  const soapNext = () => auto && !jobs.length && !capturing();
+  // 録音停止〜SOAP完成までの目安。続けて録音中ならSOAPはまだ作らないので、文字起こし分だけ
   const total = progEstimate('trans', audioSec)
-    + (auto ? progEstimate('soap', cur.transcript.length + audioSec*CHARS_PER_SEC) : 0);
-  showTab('soap');
+    + (soapNext() ? progEstimate('soap', cur.transcript.length + audioSec*CHARS_PER_SEC) : 0);
+  if(!recording) showTab('soap');
   progStart('soap', '文字起こし中', total);
-  progStage('trans', auto ? '文字起こし中（このあとSOAPを作成します）' : '文字起こし中', audioSec);
+  progStage('trans', soapNext() ? '文字起こし中（このあとSOAPを作成します）' : '文字起こし中', audioSec);
   prog.est = Math.max(prog.est, total);
+  const say = m => setStatus(recording ? `${cur.mode}を録音中です（前の録音を${m}）` : m);
   try{
     for(let b=0;b<blobs.length;b++){
-      setStatus('音声を変換しています…');
+      say('音声を変換しています…');
       const parts = await toWavChunks(blobs[b]);
       let text = '';
       for(let i=0;i<parts.length;i++){
-        setStatus(`文字起こし中… ${blobs.length>1?`録音${b+1}／`:''}${i+1}/${parts.length}`);
+        say(`文字起こし中… ${blobs.length>1?`録音${b+1}／`:''}${i+1}/${parts.length}`);
         text += (text?'\n':'') + await transcribePart(await toB64(parts[i]), i+1, parts.length, text.slice(-300));
       }
       appendTranscript(text);
     }
-  }catch(err){ progEnd(false); failStatus('文字起こし', '文字起こしに失敗しました：', err); return; }
-  finally{ busy = false; $('reTransBtn').disabled = segments.length===0; renderRecInfo(); }
-  if(!auto) progEnd(true);
-  afterTranscript();
+  }catch(err){ progEnd(false); failStatus('文字起こし', '文字起こしに失敗しました：', err); return false; }
+  if(!soapNext()) progEnd(true);
+  if(recording) setStatus(`${cur.mode}を録音中です。前の録音は文字起こし済みです。停止すると続けて処理します。`);
+  return true;
 }
 
 /* ================= SOAPの指示文 ================= */
@@ -1101,9 +1134,9 @@ function confirmRegen(){
   return !edited || confirm('手で編集したSOAPは、作り直すと上書きされます。よろしいですか？');
 }
 // auto：録音停止から自動で作るとき（待ち時間のバーを出す）。作り直しボタンからはバーを出さない
-async function makeSoap({auto = false} = {}){
+function makeSoap(opts){ return busy ? soapRun : (soapRun = runSoap(opts)); }
+async function runSoap({auto = false} = {}){
   if(!cur.transcript.trim()){ progEnd(false); setStatus('文字起こしが空です。録音するか、文字起こし欄に入力してください。', true); return; }
-  if(busy) return;
   busy = true; opCancelled = false; hideSoapFail(); setStatus('SOAPに変換しています…'); $('soapBtn').disabled = $('soapBtn2').disabled = true;
   showTab('soap');
   if(auto){
@@ -1120,7 +1153,8 @@ async function makeSoap({auto = false} = {}){
   }
   finally{ busy = false; $('soapBtn').disabled = $('soapBtn2').disabled = false; }
 }
-$('soapBtn').onclick = () => { if(confirmRegen()) makeSoap(); };
+const waitTrans = () => { if(!pumping) return false; setStatus('文字起こし中です。終わると自動で続きを進めます。'); return true; };
+$('soapBtn').onclick = () => { if(!waitTrans() && confirmRegen()) makeSoap(); };
 // SOAP作成に失敗したら、その場所に理由と「代わりにClaudeで作成」ボタンを出す（文字起こしはそのまま使う）
 function showSoapFail(msg){
   $('soapFailMsg').textContent = `SOAPを作成できませんでした：${msg}`;
@@ -1131,6 +1165,7 @@ function showSoapFail(msg){
 function hideSoapFail(){ $('soapFail').hidden = true; }
 $('fallbackChat').onclick = () => { hideSoapFail(); startChatSoap(); };
 $('soapBtn2').onclick = () => {
+  if(waitTrans()) return;
   cur.transcript = $('transcript').value;
   // チャット方式では、このボタンからそのまま依頼文をコピーしてチャットを開く
   if(cfg.llm === 'chat'){ if(confirmRegen()){ showTab('soap'); startChatSoap(); } return; }
@@ -1173,6 +1208,7 @@ function renderChatState(){
 function setChatWait(w){ cur.chatWait = w; renderChatState(); saveCase(); }
 
 function startChatSoap(){
+  if(waitTrans()) return;
   cur.transcript = $('transcript').value;
   if(!cur.transcript.trim()){ setStatus('文字起こしが空です。先に録音してください。', true); return; }
   copyAndOpen(prepareChatPrompt('soap'), 'SOAPの依頼文');
@@ -1329,7 +1365,7 @@ window.addEventListener('beforeprint', () => buildPrintSheet(printKind()));
 /* ================= 次の患者・履歴 ================= */
 const blocked = () => {
   if(recording){ setStatus('録音を停止してから切り替えてください。', true); return true; }
-  if(busy){ setStatus('処理中です。終わってから切り替えてください。', true); return true; }
+  if(isBusy()){ setStatus('処理中です。終わってから切り替えてください。', true); return true; }
   return false;
 };
 function resetInputs(){ clearPrintSheet(); hideSoapFail(); $('chatSoapIn').value=''; $('chatSoapShow').open=false; $('chatReportShow').open=false; $('timer').textContent='00:00'; }
