@@ -161,6 +161,8 @@ textarea{resize:vertical;min-height:72px;line-height:1.6}
 @media (max-width:480px){.tagfields{grid-template-columns:1fr}}
 .hist-row{display:flex;gap:6px;align-items:flex-start}
 .hist-row .hist-item{flex:1;min-width:0}
+.hist-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0 14px;font-size:.88rem;color:var(--muted)}
+.hist-pager .btn:disabled{opacity:.35}
 .empty{color:var(--muted);text-align:center;padding:28px 0}
 
 /* 設定 */
@@ -252,7 +254,6 @@ dialog .more label:last-child{margin-bottom:4px}
       <div class="sub" id="recInfo" style="font-size:.86rem"></div>
       <div class="live" id="live" aria-live="polite" hidden></div>
       <div class="btns">
-        <label class="btn" style="display:inline-block">音声ファイルを読み込む<input type="file" id="fileIn" accept="audio/*" hidden></label>
         <button class="btn" id="reTransBtn" disabled>文字起こしをやり直す</button>
         <button class="btn" id="dlBtn" disabled>録音を保存</button>
       </div>
@@ -264,8 +265,6 @@ dialog .more label:last-child{margin-bottom:4px}
       <div class="res-head">
         <h2 style="margin:0 auto 0 0"><span class="n">3</span>診療記録 <span class="sheet-date" id="sheetDate"></span></h2>
         <span class="badge mode" id="modeBadge">診察</span>
-        <span class="badge" id="statusBadge">下書き</span>
-        <button class="btn small" id="doneBtn">確認済みにする</button>
       </div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="soap" aria-selected="true">SOAP</button>
@@ -342,11 +341,15 @@ dialog .more label:last-child{margin-bottom:4px}
           <option value="dx">診断名ごと</option>
           <option value="rx">薬剤名ごと</option>
         </select>
-        <select id="histFilter" style="width:auto"><option value="">すべての状態</option><option value="下書き">下書きのみ</option><option value="確認済み">確認済みのみ</option></select>
         <select id="histNoName" style="width:auto"><option value="">すべて</option><option value="1">患者名が未入力のもの</option></select>
       </div>
       <p class="sub">履歴はこの端末のブラウザ内にだけ保存されます（録音データは保存しません）。最新200件まで残ります。</p>
       <div id="histList"></div>
+      <div class="hist-pager" id="histPager" hidden>
+        <button class="btn small" id="histPrev">‹ 前へ</button>
+        <span id="histPageInfo"></span>
+        <button class="btn small" id="histNext">次へ ›</button>
+      </div>
       <div class="btns"><button class="btn" id="clearHistBtn">履歴をすべて削除</button></div>
     </section>
   </div>
@@ -526,7 +529,7 @@ $('soapFields').innerHTML = SOAP_KEYS.map(([k,l]) =>
    <div class="soap-main"><div class="lh"><span class="t">${soapTitle(k,l)}</span>
      <span class="badge edit" id="ed_${k}" hidden>編集済み</span>
      <button class="btn small" data-revert="${k}" hidden>元のAI案に戻す</button>
-     ${k==='memo'?'':`<button class="btn small" data-copy="${k}">コピー</button>`}</div>
+</div>
    <textarea id="soap_${k}" rows="${k==='memo'?2:3}" data-soap="${k}" aria-label="${l}"></textarea></div></div>`).join('');
 
 function render(){
@@ -534,7 +537,7 @@ function render(){
   SOAP_KEYS.forEach(([k]) => $('soap_'+k).value = cur.soap[k] || '');
   $('transcript').value = cur.transcript; $('report').value = cur.report;
   $('tagDx').value = (cur.dx||[]).join(', '); $('tagRx').value = (cur.rx||[]).join(', ');
-  setMode(cur.mode, false); renderStatus(); renderRecInfo(); renderEdited(); renderMoreSum();
+  setMode(cur.mode, false); renderRecInfo(); renderEdited(); renderMoreSum();
   $('sheetDate').textContent = new Date(cur.created).toLocaleDateString('ja-JP',{month:'long',day:'numeric',weekday:'short'});
   $('reTransBtn').disabled = $('dlBtn').disabled = segments.length === 0;
   applyEngineUI();
@@ -545,11 +548,6 @@ function renderEdited(){
     $('ed_'+k).hidden = !edited;
     document.querySelector(`[data-revert="${k}"]`).hidden = !edited;
   });
-}
-function renderStatus(){
-  const done = cur.status === '確認済み';
-  $('statusBadge').textContent = cur.status; $('statusBadge').classList.toggle('done', done);
-  $('doneBtn').textContent = done ? '下書きに戻す' : '確認済みにする';
 }
 function renderRecInfo(){
   if(recording) return;
@@ -590,7 +588,6 @@ function setMode(m, save=true){
   if(save) touch();
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
-$('doneBtn').onclick = () => { cur.status = cur.status==='確認済み' ? '下書き' : '確認済み'; renderStatus(); saveCase(); };
 
 let activeTab = 'soap';
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -688,8 +685,7 @@ function progEnd(ok){
 }
 const soapText = () => SOAP_KEYS.filter(([k]) => k!=='memo').map(([k,l]) => `【${l}】\n${cur.soap[k]||'記載なし'}`).join('\n\n');
 $('soapFields').addEventListener('click', e => {
-  const c = e.target.dataset.copy, r = e.target.dataset.revert;
-  if(c) copyText(cur.soap[c]||'', SOAP_KEYS.find(x=>x[0]===c)[1]);
+  const r = e.target.dataset.revert;
   if(r){ cur.soap[r] = cur.aiSoap[r] || ''; $('soap_'+r).value = cur.soap[r]; renderEdited(); saveCase(); setStatus('AIの案に戻しました'); }
 });
 $('copyAllBtn').onclick = () => copyText(soapText(), 'SOAP');
@@ -837,12 +833,6 @@ function addAudio(blob, sec){
   if(autoStopped) setStatus(`無音が${cfg.silenceMin}分続いたため録音を停止しました。続けて文字起こしします。`);
   transcribeAudio([blob], sec || 0);
 }
-$('fileIn').onchange = async e => {
-  const f = e.target.files[0]; e.target.value=''; if(!f) return;
-  if(!cfg.geminiKey){ setStatus('音声ファイルの文字起こしにはGemini APIキーが必要です。設定で入力してください。', true); return; }
-  const sec = await new Promise(r => { const a=new Audio(URL.createObjectURL(f)); a.onloadedmetadata=()=>r(isFinite(a.duration)?a.duration:0); a.onerror=()=>r(0); });
-  autoStopped = false; addAudio(f, sec);
-};
 $('reTransBtn').onclick = () => {
   if(!confirm('文字起こしを最初からやり直します。手で直した文字起こしは消えます。よろしいですか？')) return;
   cur.transcript=''; $('transcript').value=''; transcribeAudio(segments.slice(), cur.durationSec);
@@ -1179,7 +1169,7 @@ function applySoap(obj){
   cur.aiSoap = {...cur.soap}; cur.status = '下書き';
   cur.dx = toTags(obj.dx); cur.rx = toTags(obj.rx);
   hideSoapFail(); render(); saveCase(); showTab('soap');
-  setStatus('SOAP下書きができました。内容を確認・修正し、問題なければ「確認済みにする」を押してください。');
+  setStatus('SOAP下書きができました。内容を確認・修正してください。');
 }
 const stripMd = t => t.replace(/^```[a-z]*\s*|```\s*$/gim, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s*/gm, '').trim();
 
@@ -1295,7 +1285,7 @@ function importSoapText(t, auto){
   }
   if(!confirmRegen()) return false;
   applySoap(obj); $('chatSoapIn').value = ''; $('chatSoapShow').open = false; setChatWait('');
-  setStatus(`${chatName()}の返答を取り込みました。内容を確認・修正し、問題なければ「確認済みにする」を押してください。`);
+  setStatus(`${chatName()}の返答を取り込みました。内容を確認・修正してください。`);
   return true;
 }
 $('chatSoapImport').onclick = () => {
@@ -1406,7 +1396,7 @@ function buildPrintSheet(kind){
     });
     ps.append(soap);
     const foot = el('div','ps-foot');
-    foot.append(el('div',null,`AIが作成した下書きを獣医師が確認・修正したものです（${cur.status}）`), el('div',null,'確認者：＿＿＿＿＿＿＿＿'));
+    foot.append(el('div',null,'AIが作成した下書きを獣医師が確認・修正したものです'), el('div',null,'確認者：＿＿＿＿＿＿＿＿'));
     ps.append(foot);
   }
 }
@@ -1461,7 +1451,7 @@ function histRow(c){
   const item = el('button','hist-item');
   const top = el('div','hist-top');
   top.append(el('span',null,histDate(c.created)),
-    el('span','badge mode',c.mode), el('span','badge'+(c.status==='確認済み'?' done':''),c.status));
+    el('span','badge mode',c.mode));
   if(c.durationSec) top.append(el('span',null,fmt(c.durationSec)));
   item.append(top, el('div','hist-name',`${c.patient.name||'（患者名未入力）'}${c.patient.owner?`　${c.patient.owner}`:''}${c.patient.vet?`　担当 ${c.patient.vet}`:''}`));
   const dx = c.dx||[], rx = c.rx||[];
@@ -1493,15 +1483,20 @@ function histGroupHead(title, n){
   const h = el('div','hist-group'); h.append(el('span',null,title), el('span','sub',`${n}件`)); return h;
 }
 
+const HIST_PER_PAGE = 10;
+let histPage = 0;
 function renderHist(){
-  const q = $('histSearch').value.trim(), f = $('histFilter').value, noName = $('histNoName').value, sort = $('histSort').value;
+  const q = $('histSearch').value.trim(), noName = $('histNoName').value, sort = $('histSort').value;
   store.set('soapAssist.histSort', sort);
   const list = store.get('soapAssist.history', []).filter(c =>
-    (!f || c.status===f) && (!noName || !c.patient.name) &&
+    (!noName || !c.patient.name) &&
     (!q || [c.patient.name, c.patient.owner, c.patient.vet, ...(c.dx||[]), ...(c.rx||[])].some(x => (x||'').includes(q))));
   const box = $('histList'); box.innerHTML = '';
+  $('histPager').hidden = true;
   if(!list.length){ box.append(el('div','empty','該当するカルテはありません')); return; }
 
+  // 並べる順に {c, group} の一覧を作り、10件ずつページに分ける
+  let entries = [];
   if(sort === 'dx' || sort === 'rx'){
     // 名前ごとの見出しの下に並べる（1件が複数の見出しに出る）
     const groups = new Map(), none = [];
@@ -1510,28 +1505,39 @@ function renderHist(){
       if(!keys.length){ none.push(c); return; }
       keys.forEach(k => { if(!groups.has(k)) groups.set(k, []); groups.get(k).push(c); });
     });
-    [...groups.keys()].sort(jaCollator.compare).forEach(k => {
-      box.append(histGroupHead(k, groups.get(k).length));
-      groups.get(k).sort(byDateDesc).forEach(c => box.append(histRow(c)));
-    });
-    if(none.length){
-      box.append(histGroupHead(sort==='dx' ? '診断名 未登録' : '処方薬 未登録', none.length));
-      none.sort(byDateDesc).forEach(c => box.append(histRow(c)));
-    }
-    return;
+    const add = (title, cs) => { const g = {title, n:cs.length}; cs.sort(byDateDesc).forEach((c, i) => entries.push({c, g, i})); };
+    [...groups.keys()].sort(jaCollator.compare).forEach(k => add(k, groups.get(k)));
+    if(none.length) add(sort==='dx' ? '診断名 未登録' : '処方薬 未登録', none);
+  } else {
+    const sorted = [...list];
+    if(sort === 'dateAsc') sorted.sort((a,b) => -byDateDesc(a,b));
+    else if(sort === 'name') sorted.sort((a,b) =>
+      (!a.patient.name) - (!b.patient.name) || jaCollator.compare(a.patient.name||'', b.patient.name||'') || byDateDesc(a,b));
+    else sorted.sort(byDateDesc);
+    entries = sorted.map(c => ({c}));
   }
-  const sorted = [...list];
-  if(sort === 'dateAsc') sorted.sort((a,b) => -byDateDesc(a,b));
-  else if(sort === 'name') sorted.sort((a,b) =>
-    (!a.patient.name) - (!b.patient.name) || jaCollator.compare(a.patient.name||'', b.patient.name||'') || byDateDesc(a,b));
-  else sorted.sort(byDateDesc);
-  sorted.forEach(c => box.append(histRow(c)));
+  const pages = Math.ceil(entries.length / HIST_PER_PAGE);
+  histPage = Math.min(Math.max(0, histPage), pages - 1);
+  let lastG = null;
+  entries.slice(histPage * HIST_PER_PAGE, (histPage + 1) * HIST_PER_PAGE).forEach(({c, g, i}) => {
+    if(g && g !== lastG){ box.append(histGroupHead(i ? `${g.title}（続き）` : g.title, g.n)); lastG = g; }
+    box.append(histRow(c));
+  });
+  if(pages > 1){
+    $('histPager').hidden = false;
+    $('histPageInfo').textContent = `${histPage + 1} / ${pages}ページ（全${entries.length}件）`;
+    $('histPrev').disabled = histPage === 0;
+    $('histNext').disabled = histPage >= pages - 1;
+  }
 }
+const histGo = d => { histPage += d; renderHist(); $('histSearch').scrollIntoView({block:'start'}); };
+$('histPrev').onclick = () => histGo(-1);
+$('histNext').onclick = () => histGo(1);
+const histReset = () => { histPage = 0; renderHist(); };
 try{ const s = store.get('soapAssist.histSort', 'dateDesc'); if([...$('histSort').options].some(o => o.value===s)) $('histSort').value = s; }catch(e){}
-$('histSort').onchange = renderHist;
-$('histSearch').oninput = renderHist;
-$('histFilter').onchange = renderHist;
-$('histNoName').onchange = renderHist;
+$('histSort').onchange = histReset;
+$('histSearch').oninput = histReset;
+$('histNoName').onchange = histReset;
 $('clearHistBtn').onclick = () => {
   if(!confirm('この端末に保存された履歴をすべて削除します。元に戻せません。')) return;
   store.set('soapAssist.history', []); store.set('soapAssist.current', ''); cur = newCase(); segments=[]; render(); renderHist();
