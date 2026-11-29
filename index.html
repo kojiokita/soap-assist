@@ -427,7 +427,7 @@ const CHAT = {
 /* ================= 設定 ================= */
 const DEF = {clinic:'ウトナイの森動物病院', phone:'', stt:'browser', llm:'chat', chat:'claude',
              claudeKey:'', claudeModel:'claude-opus-5-5', geminiKey:'',
-             geminiModel:'gemini-3.5-flash-lite', geminiTextModel:'gemini-3.8-flash', geminiFallback:'gemini-3.6-flash',
+             geminiModel:'gemini-3.5-flash-lite', geminiTextModel:'gemini-3.5-flash-lite', geminiFallback:'gemini-3.6-flash',
              silenceMin:3, reportDrugs:false, paid:false, lastVet:''};
 let cfg = {...DEF, ...store.get('soapAssist.cfg', {})};
 const saveCfg = () => store.set('soapAssist.cfg', cfg);
@@ -437,6 +437,11 @@ const saveCfg = () => store.set('soapAssist.cfg', cfg);
   const old = m => /^gemini-(1\.|2\.)/.test(m || '') || m === 'gemini-3.1-flash-lite';
   let changed = false;
   ['geminiModel','geminiTextModel','geminiFallback'].forEach(k => { if(old(cfg[k])){ cfg[k] = DEF[k]; changed = true; } });
+  // SOAP用は混雑しにくい flash-lite を既定に変更（2026-11-29）。以前の既定値のままなら一度だけ切り替える
+  if(!cfg.liteTextDefault){
+    if(cfg.geminiTextModel === 'gemini-3.8-flash') cfg.geminiTextModel = DEF.geminiTextModel;
+    cfg.liteTextDefault = true; changed = true;
+  }
   if(changed) saveCfg();
 })();
 
