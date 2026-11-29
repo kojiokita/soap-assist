@@ -227,10 +227,7 @@ dialog .more label:last-child{margin-bottom:4px}
       <p class="mode-help" id="modeHelp"></p>
       <div class="form">
         <label class="row"><span class="k">患者名</span><input id="pName" data-k="name" autocomplete="off"></label>
-        <div class="row two">
-          <label class="cell"><span class="k">飼い主</span><input data-k="owner" autocomplete="off"></label>
-          <label class="cell"><span class="k">担当</span><input data-k="vet" autocomplete="off"></label>
-        </div>
+        <label class="row"><span class="k">飼い主</span><input data-k="owner" autocomplete="off"></label>
       </div>
       <details id="pMore" class="more">
         <summary>詳細（任意）<span class="sub" id="pMoreSum"></span></summary>
@@ -243,10 +240,13 @@ dialog .more label:last-child{margin-bottom:4px}
             <label class="cell"><span class="k">年齢</span><input data-k="age" placeholder="例：5歳7ヶ月"></label>
             <label class="cell"><span class="k">性別</span><select data-k="sex"><option></option><option>オス</option><option>去勢オス</option><option>メス</option><option>避妊メス</option></select></label>
           </div>
-          <label class="row"><span class="k">診療区分</span><select data-k="category"><option></option><option>初診</option><option>再診</option><option>ワクチン・予防</option><option>健康診断</option><option>処方のみ</option><option>手術・処置</option><option>その他</option></select></label>
+          <div class="row two">
+            <label class="cell"><span class="k">担当</span><input data-k="vet" autocomplete="off"></label>
+            <label class="cell"><span class="k">診療区分</span><select data-k="category"><option></option><option>初診</option><option>再診</option><option>ワクチン・予防</option><option>健康診断</option><option>処方のみ</option><option>手術・処置</option><option>その他</option></select></label>
+          </div>
         </div>
       </details>
-      <p class="sub" style="margin:8px 0 0">患者名も含め、すべて空欄のまま録音できます。空欄の項目は印刷物に載りません。</p>
+      <p class="sub" style="margin:8px 0 0">空欄のままでも録音できます。</p>
     </section>
 
     <section>
@@ -258,7 +258,7 @@ dialog .more label:last-child{margin-bottom:4px}
         <button class="btn" id="dlBtn" disabled>録音を保存</button>
       </div>
       <div id="status" role="status"></div>
-      <div class="tip">飼い主さんの声が小さいときは「3日前から吐いているんですね」のように獣医師が復唱すると、SOAPの精度が上がります。</div>
+      <div class="tip">飼い主様の声が小さいときは、スタッフが復唱することで精度が上がります。</div>
     </section>
 
     <section>
@@ -332,7 +332,7 @@ dialog .more label:last-child{margin-bottom:4px}
   <!-- ===== 履歴画面 ===== -->
   <div id="viewHist" hidden>
     <section>
-      <input id="histSearch" placeholder="患者名・飼い主名・獣医師名・診断名・薬剤名で検索" aria-label="履歴を検索">
+      <input id="histSearch" placeholder="検索（患者名・診断名・薬剤名など）" aria-label="履歴を検索">
       <div class="btns">
         <select id="histSort" style="width:auto" aria-label="並び順">
           <option value="dateDesc">日付（新しい順）</option>
@@ -497,7 +497,7 @@ const SOAP_KEYS = [
 ];
 const MODE_HELP = {
   '問診':'診察前に看護師などが飼い主さんから聞き取る会話です。S（主観的情報）を中心にまとめます。',
-  '診察':'診察室での獣医師と飼い主さんの会話です。S・O・A・Pすべてをまとめます。',
+  '診察':'',
   '口述':'診察後に獣医師が一人で所見や方針を話して記録します。周りが静かな場所での録音がおすすめです。'
 };
 function newCase(){
@@ -555,7 +555,7 @@ function renderRecInfo(){
   $('recBtn').textContent = (n || cur.transcript) ? '録音を追加' : '録音開始';
   const next = cfg.llm === 'chat' ? '停止したら、SOAPタブのボタンからチャットに依頼します。' : '停止すると、SOAP作成まで自動で進みます。処理中でもすぐ次の録音を足せます。';
   $('recInfo').textContent = cur.durationSec
-    ? `録音合計 ${fmt(cur.durationSec)}。検査結果の説明や口述は「録音を追加」で同じカルテに足せます。`
+    ? `録音合計 ${fmt(cur.durationSec)}`
     : next;
 }
 
@@ -584,7 +584,7 @@ function saveCase(){
 function setMode(m, save=true){
   cur.mode = m;
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode===m));
-  $('modeBadge').textContent = m; $('modeHelp').textContent = MODE_HELP[m];
+  $('modeBadge').textContent = m; $('modeHelp').textContent = MODE_HELP[m]; $('modeHelp').hidden = !MODE_HELP[m];
   if(save) touch();
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
@@ -1065,7 +1065,7 @@ function patientLine(){
   return items.length ? `患者情報：${items.join('／')}` : '患者情報：未入力（会話から読み取れる範囲で扱う）';
 }
 function renderMoreSum(){
-  const filled = P_LABELS.filter(([k]) => !['name','owner','vet'].includes(k) && cur.patient[k]).map(([k]) => cur.patient[k]);
+  const filled = P_LABELS.filter(([k]) => !['name','owner'].includes(k) && cur.patient[k]).map(([k]) => k==='vet' ? `担当 ${cur.patient[k]}` : cur.patient[k]);
   $('pMoreSum').textContent = filled.length ? filled.join('・') : '';
 }
 
